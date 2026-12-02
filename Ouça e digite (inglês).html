@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ouça e digite</title>
+<style>
+:root{--bg:#faf8f5;--card:#fff;--text:#1f1d1a;--muted:#6f6a63;--accent:#7c3aed;--ok:#15803d;--bad:#b91c1c;--line:#e5e0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#18161a;--card:#242127;--text:#f1eee9;--muted:#a39d95;--accent:#a78bfa;--ok:#4ade80;--bad:#f87171;--line:#3a363d}}
+:root[data-theme="dark"]{--bg:#18161a;--card:#242127;--text:#f1eee9;--muted:#a39d95;--accent:#a78bfa;--ok:#4ade80;--bad:#f87171;--line:#3a363d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:16px}
+main{width:100%;max-width:440px}
+h1{font-size:1.2rem;margin:4px 0 12px}
+.bar{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;text-align:center}
+.play{width:96px;height:96px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:2.4rem;cursor:pointer}
+.row{display:flex;gap:8px;justify-content:center;margin:12px 0}
+button.s{background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 12px;font-size:.9rem;cursor:pointer}
+input{width:100%;font-size:1.4rem;text-align:center;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--text);margin-top:8px}
+input:focus{outline:none;border-color:var(--accent)}
+.go{width:100%;margin-top:10px;padding:12px;font-size:1rem;border:none;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer}
+#msg{min-height:1.6em;margin-top:10px;font-weight:600}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#reveal{font-size:2rem;font-weight:700;color:var(--ok);margin-top:6px}
+#hint{color:var(--muted);min-height:1.4em;margin-top:6px}
+.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+</style>
+</head>
+<body>
+<main>
+<h1>🎧 Ouça e digite</h1>
+<div class="bar"><span id="prog"></span><span id="score"></span></div>
+<div class="card" id="card">
+  <button class="play" id="play" aria-label="Ouvir">🔊</button>
+  <div class="row">
+    <button class="s" id="slow">🐢 Devagar</button>
+    <button class="s" id="tip">💡 Dica</button>
+    <button class="s" id="skip">⏭ Pular</button>
+  </div>
+  <div id="hint"></div>
+  <input id="inp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Digite o que você ouviu">
+  <button class="go" id="check">Verificar</button>
+  <div id="msg"></div>
+  <div id="reveal"></div>
+  <button class="go" id="next" style="display:none">Próxima palavra →</button>
+</div>
+<p id="warn" style="color:var(--muted);font-size:.85rem;text-align:center"></p>
+</main>
+<script>
+const W=[["friendly","amigável"],["smart","inteligente"],["curious","curioso"],["quiet","quieto"],["playful","brincalhão"],["independent","independente"],["shy","tímido"],["polite","educado"],["talkative","faladeiro"],["generous","generoso"],["funny","engraçado"],["bed","cama"],["chair","cadeira"],["desk","mesa"],["socks","meias"],["pajamas","pijamas"],["sunglasses","óculos de sol"],["drawer","gaveta"],["closet","armário"],["boots","botas"],["sweater","moletom"],["gloves","luvas"],["sneakers","tênis"],["cap","boné"],["scarf","cachecol"],["raincoat","capa de chuva"],["jacket","casaco / jaqueta"],["uniform","uniforme"],["dress","vestido"],["skirt","saia"],["top","blusa feminina"],["T-shirt","camiseta"],["sweatshirt","moletom"],["shorts","short"],["flip flops","chinelo"],["jeans","calça jeans"],["toast","torrada"],["tea","chá"],["pancakes","panquecas"],["breakfast","café da manhã"],["milk","leite"],["juice","suco"],["cookies","biscoito"],["bread","pão"],["fruit","fruta"],["coffee","café"],["cheese","queijo"],["chocolate","chocolate"],["cake","bolo"],["egg","ovo"],["bacon","bacon"],["cereal","cereal"]];
+const $=id=>document.getElementById(id);
+const norm=s=>s.toLowerCase().replace(/^a pair of\s+/,'').replace(/[^a-z]/g,'');
+let queue=[],cur=null,done=0,tries=0,solved=false,total=W.length,pt=0;
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function speak(rate){
+  if(!('speechSynthesis' in window)){$('warn').textContent='Seu navegador não tem voz disponível.';return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(cur[0]);u.lang='en-US';u.rate=rate;
+  const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('en'));if(v)u.voice=v;
+  speechSynthesis.speak(u);
+}
+function upd(){$('prog').textContent=`Acertos: ${done} / ${total}`;$('score').textContent=`Tentativas erradas: ${pt}`}
+function nextWord(){
+  if(!queue.length){$('card').innerHTML=`<h2>🎉 Parabéns!</h2><p>Você acertou as ${total} palavras.</p><button class="go" onclick="start()">Recomeçar</button>`;return}
+  cur=queue.shift();tries=0;solved=false;
+  $('inp').value='';$('inp').disabled=false;$('msg').textContent='';$('reveal').textContent='';$('hint').textContent='';
+  $('next').style.display='none';$('check').style.display='';$('inp').focus();upd();
+  setTimeout(()=>speak(.9),200);
+}
+function start(){location.reload()}
+function check(){
+  if(solved||!cur)return;
+  const v=$('inp').value.trim();if(!v)return;
+  if(norm(v)===norm(cur[0])){
+    solved=true;done++;
+    $('msg').className='ok';$('msg').textContent='✅ Correto!';
+    $('reveal').textContent=cur[0];$('hint').textContent=cur[1];
+    $('inp').disabled=true;$('check').style.display='none';$('next').style.display='';$('next').focus();upd();
+  }else{
+    tries++;pt++;
+    $('msg').className='bad';$('msg').textContent='❌ Ainda não. Ouça de novo e tente outra vez.';
+    $('inp').classList.remove('shake');void $('inp').offsetWidth;$('inp').classList.add('shake');
+    upd();
+  }
+}
+$('play').onclick=()=>speak(.9);
+$('slow').onclick=()=>speak(.5);
+$('tip').onclick=()=>{$('hint').textContent=`${cur[1]} · ${norm(cur[0]).length} letras`};
+$('skip').onclick=()=>{if(solved)return;queue.push(cur);nextWord()};
+$('check').onclick=check;
+$('next').onclick=nextWord;
+$('inp').addEventListener('keydown',e=>{if(e.key==='Enter')solved?nextWord():check()});
+if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{};
+queue=shuffle(W);nextWord();
+</script>
+</body>
+</html>
